@@ -1,0 +1,23 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    # バッチ処理でまとめて送信して負荷を軽減
+    send_batch_size: 1024
+    timeout: 1s
+
+exporters:
+  # デバッグ用に一旦コンソールに出力（余裕があればJaeger等に転送も可能）
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
