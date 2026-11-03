@@ -3,14 +3,24 @@ const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumenta
 const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
 
 // 送信先エンドポイントの指定
-// (一旦ダミー状態)
 const exporter = new OTLPTraceExporter({
   url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318/v1/traces',
 });
 
 const sdk = new NodeSDK({
   traceExporter: exporter,
-  instrumentations: [getNodeAutoInstrumentations()],
+  instrumentations: [getNodeAutoInstrumentations({
+    // ファイルシステムへの監視を無効化することで、I/O負荷の影響を除外
+    '@opentelemetry/instrumentation-fs': { enabled: false }, 
+    // DNSの監視を無効化することで、I/O負荷の影響を除外
+    '@opentelemetry/instrumentation-dns': { enabled: false },
+    // ネットワーク低レイヤーの監視を無効化することで、I/O負荷の影響を除外
+    '@opentelemetry/instrumentation-net': { enabled: false },
+
+    // HTTPとExpressの監視は有効化
+    '@opentelemetry/instrumentation-http': { enabled: true },
+    '@opentelemetry/instrumentation-express': { enabled: true },
+  })],
 });
 sdk.start();
 
