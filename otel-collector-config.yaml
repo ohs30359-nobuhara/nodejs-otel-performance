@@ -11,8 +11,8 @@ processors:
     timeout: 1s
 
 exporters:
-  # デバッグ用に一旦コンソールに出力（余裕があればJaeger等に転送も可能）
   debug:
+    # detailed or basic
     verbosity: basic
 
 service:

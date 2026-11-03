@@ -20,6 +20,11 @@ services:
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
       - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    environment:
+      # https://opentelemetry.io/docs/languages/sdk-configuration/general/
+      - OTEL_TRACES_SAMPLER=traceidratio
+      - OTEL_TRACES_SAMPLER_ARG=0.1
+
     ports:
       - "4318:4318" 
     restart: always

@@ -14,7 +14,8 @@ http://localhost:9090/query
 
 Attack
 ```
-npx autocannon -c 10 -d 30 http://localhost:3000/test
+npx autocannon -c 30 -d 60 http://localhost:3000/light
+npx autocannon -c 30 -d 60 http://localhost:3000/heavy
 ```
 
 PromQL
