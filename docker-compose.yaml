@@ -5,6 +5,18 @@ services:
     build: .
     ports:
       - "3000:3000"
+    environment:
+      STUB_SHOT: stab
+      STUB_PORT: 8080
+      TRACE_MODE: ${TRACE_MODE:-http}
+    depends_on:
+      - stab
+    restart: always
+
+  stab:
+    build: ./stab
+    ports:
+      - "8080:8080"
     restart: always
 
   prometheus:
@@ -24,7 +36,6 @@ services:
       # https://opentelemetry.io/docs/languages/sdk-configuration/general/
       - OTEL_TRACES_SAMPLER=traceidratio
       - OTEL_TRACES_SAMPLER_ARG=0.1
-
     ports:
-      - "4318:4318" 
+      - "4318:4318"
     restart: always

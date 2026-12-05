@@ -1,38 +1,90 @@
 const express = require('express');
 const client = require('prom-client');
-const fs = require('fs').promises;
+const { trace } = require('@opentelemetry/api');
 
 const app = express();
 const port = 3000;
-const delayMs = 300;
+
+const stubHost = process.env.STUB_SHOT || 'stab';
+const stubPort = process.env.STUB_PORT || '8080';
+const stubBaseUrl = `http://${stubHost}:${stubPort}`;
+const traceMode = process.env.TRACE_MODE || 'http';
+const tracer = trace.getTracer('stub-caller');
 
 const collectDefaultMetrics = client.collectDefaultMetrics;
 collectDefaultMetrics({ prefix: 'node_' });
 
+// 単発のスタブ呼び出し（customモード時は独自Spanを付与）
+async function callStubOnce(id) {
+  const url = `${stubBaseUrl}/api/${encodeURIComponent(id)}`;
+
+  const executeFetch = async () => {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Stub error: ${res.status}`);
+    }
+    return res.json();
+  };
+
+  if (traceMode === 'custom') {
+    return tracer.startActiveSpan('stub.call', async (span) => {
+      span.setAttribute('stub.id', String(id));
+      try {
+        return await executeFetch();
+      } catch (err) {
+        span.recordException(err);
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
+  }
+
+  return executeFetch();
+}
+
+// 汎用関数: totalCount 回呼び出し、同時並列数を concurrency に制限
+async function callStubWithConcurrency(totalCount, concurrency = 5, prefix = 'req') {
+  const results = new Array(totalCount);
+  let nextIndex = 0;
+
+  const workerCount = Math.min(Math.max(1, concurrency), totalCount);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (true) {
+      const current = nextIndex++;
+      if (current >= totalCount) break;
+      results[current] = await callStubOnce(`${prefix}-${current + 1}`);
+    }
+  });
+
+  await Promise.all(workers);
+  return results;
+}
+
 app.get('/', (req, res) => {
-  res.send('Hello Baseline App');
+  res.send(`Hello Baseline App (TRACE_MODE=${traceMode})`);
 });
 
-// 非同期処理の多重呼び出し (複数本APIを呼ぶような機能の再現)
-app.get('/heavy', async (req, res) => {
-    const result = await Promise.all([
-        new Promise(resolve => setTimeout(resolve, delayMs)),
-        new Promise(resolve => setTimeout(resolve, delayMs)),
-        new Promise(resolve => setTimeout(resolve, delayMs)),
-    ]);
-    const sum = result.reduce((acc, val) => acc + val, 0);
-    res.status(200).send(`ok ${sum}`);
-});
-
-// 軽量な非同期処理の呼び出し (単一APIの呼び出しの再現)
+// light: 5回呼び出し（例: 並列数 5）
 app.get('/light', async (req, res) => {
-    // 擬似的な非同期ウェイト（I/O待ちのシミュレーション）
-    await new Promise(resolve => setTimeout(resolve, delayMs));  
-        
-    // 実際のファイル読み込み（I/O負荷）
-    await fs.readFile(__filename);  
-        
-    res.status(200).send("ok");
+  try {
+    const concurrency = Number(req.query.concurrency) || 5;
+    const data = await callStubWithConcurrency(5, concurrency, 'light');
+    res.status(200).json({ count: data.length, concurrency, mode: traceMode });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// heavy: 30回呼び出し（例: 並列数 10）
+app.get('/heavy', async (req, res) => {
+  try {
+    const concurrency = Number(req.query.concurrency) || 10;
+    const data = await callStubWithConcurrency(30, concurrency, 'heavy');
+    res.status(200).json({ count: data.length, concurrency, mode: traceMode });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.get('/metrics', async (req, res) => {

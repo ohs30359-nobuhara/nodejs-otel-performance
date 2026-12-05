@@ -4,5 +4,5 @@ COPY package*.json ./
 RUN npm install
 COPY . .
 EXPOSE 3000
-# アプリ起動前に OTelの初期化を実行
+# アプリ起動前に OTel の初期化を実行
 CMD ["node", "--import", "./tracing.js", "app.js"]
